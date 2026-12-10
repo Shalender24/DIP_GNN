@@ -35,6 +35,8 @@ from src.spectra import (
 )
 
 logger = setup_logger("run_ablations")
+# Deliberate: ablations re-score the already-generated 2020 test forecasts (no fitting happens
+# here), so the test-split guard is lifted for this script only.
 os.environ["ALLOW_TEST"] = "1"
 
 plt.style.use("seaborn-v0_8-whitegrid" if "seaborn-v0_8-whitegrid" in plt.style.available else "default")

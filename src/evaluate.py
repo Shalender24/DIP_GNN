@@ -172,6 +172,8 @@ def compute_ssim_2d(
     c2 = (k2 * dynamic_range) ** 2
 
     def local_mean(img: np.ndarray) -> np.ndarray:
+        # Box-window local mean (instead of the Gaussian window in the original SSIM paper),
+        # with reflect padding at the domain edges.
         return uniform_filter(img, size=window_size, mode="reflect")
 
     mu1 = local_mean(pred)
@@ -523,15 +525,18 @@ def run_full_evaluation(
 
 
 def main():
+    """CLI for the Phase 7 evaluation: metrics, bootstrap CIs, spectra and hypothesis verdicts."""
     parser = argparse.ArgumentParser(description="Phase 7 Forecast Evaluation")
     parser.add_argument("--forecast_dir", type=str, default="results/forecasts", help="Zarr forecasts directory")
     parser.add_argument("--output_dir", type=str, default="results/metrics", help="Directory to save metric tables")
     parser.add_argument("--split", type=str, default="test", help="Split to evaluate ('test' or 'val')")
     parser.add_argument("--seed", type=int, default=0, help="Model seed")
-    parser.add_argument("--k_c", type=int, default=24, help="High-frequency cutoff wavenumber")
+    parser.add_argument("--k_c", type=int, default=16,
+                        help="Cutoff wavenumber for high-k retention (16 = training k_c, used for reported results)")
     args = parser.parse_args()
 
-    # Allow test split explicitly
+    # Deliberate override: this IS the final, one-time test evaluation, so the test-split guard
+    # (src/data/dataset.py) is lifted here instead of requiring the user to export ALLOW_TEST.
     if args.split == "test":
         os.environ["ALLOW_TEST"] = "1"
 

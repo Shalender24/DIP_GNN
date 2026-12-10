@@ -8,6 +8,15 @@ to test (or validation) forecast Zarr stores to produce standardized:
 Physical constraints:
     - Non-negativity on Q (specific humidity >= 0).
     - Detailed clipping logs and bounds checks recorded.
+
+Design notes:
+    - No parameters are fitted here. P1 (sigma, lambda) and the P2 gains are read from
+      results/post_params/, which scripts/fit_post.py fits on the **validation** split only.
+      Applying them frozen to 2020 keeps the test set unseen during tuning.
+    - Both filters act on the **anomaly** (forecast - climatology), and the climatology is then
+      added back. Sharpening the full field would amplify the large, fixed climatological
+      gradients (e.g. equator-to-pole temperature contrast) rather than forecast detail.
+    - Parameters differ for each variable and lead time, because blur grows with lead time.
 """
 
 import argparse

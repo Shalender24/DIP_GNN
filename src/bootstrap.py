@@ -116,6 +116,7 @@ def paired_block_bootstrap_ci(
 
     if stat_fn is None:
         def default_stat(a: np.ndarray, b: np.ndarray) -> float:
+            # Difference of means between paired per-init-time series a and b.
             return float(np.mean(a) - np.mean(b))
         stat_fn = default_stat
 
@@ -162,6 +163,7 @@ def evaluate_hypotheses(
 
     # Helper filter
     def get_row(combo: str, lead: int, var: str = "Z500") -> Optional[pd.Series]:
+        """The metrics row for one (combo, lead, variable), or None if it was not evaluated."""
         subset = metrics_df[
             (metrics_df["combo"] == combo)
             & (metrics_df["lead_hours"] == lead)

@@ -59,6 +59,7 @@ def subdivide_icosahedron(
     all_level_edges: Set[Tuple[int, int]] = set()
 
     def get_undirected_edges(face_list: List[Any]) -> Set[Tuple[int, int]]:
+        """Unique undirected edges of a triangle list, stored as (min, max) so each edge appears once."""
         edges = set()
         for f in face_list:
             edges.add((min(f[0], f[1]), max(f[0], f[1])))
@@ -73,6 +74,8 @@ def subdivide_icosahedron(
         new_faces: List[List[int]] = []
 
         def get_midpoint(i: int, j: int) -> int:
+            """Index of the edge midpoint projected onto the unit sphere, cached so that the two
+            triangles sharing an edge reuse the same new vertex (keeps the mesh watertight)."""
             key = (min(i, j), max(i, j))
             if key in edge_midpoints:
                 return edge_midpoints[key]

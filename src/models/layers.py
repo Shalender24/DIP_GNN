@@ -61,6 +61,11 @@ class InteractionLayer(nn.Module):
         1. Edge message: m_{s->r} = MLP_e([h_s, h_r, e_{sr}])
         2. Aggregation: agg_r = sum_{s in N(r)} m_{s->r}
         3. Node update: h_r' = h_r + MLP_n([h_r, agg_r])
+
+    The same class serves all three stages of WeatherGNN: grid->mesh (encoder),
+    mesh->mesh (processor, 6 layers) and mesh->grid (decoder). The residual in step 3 is used only
+    when input and output widths match (processor layers). Encoder/decoder layers change the
+    feature width, so they return the update directly.
     """
 
     def __init__(
@@ -124,7 +129,9 @@ class InteractionLayer(nn.Module):
         edge_in = torch.cat([src_e, dst_e, e_feat], dim=-1)
         msg = self.edge_mlp(edge_in)
 
-        # Sum aggregation into destination nodes
+        # Sum (not mean) aggregation, as in GraphCast-style interaction networks: mesh nodes have
+        # varying in-degree (lat-lon grid points crowd together near the poles). LayerNorm in
+        # node_mlp keeps the magnitudes stable. index_add_ is a scatter-add along the node dim.
         agg = torch.zeros(
             B, dst_nodes.size(1), msg.size(-1),
             device=msg.device, dtype=msg.dtype

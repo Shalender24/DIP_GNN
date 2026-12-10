@@ -101,6 +101,8 @@ def compute_physical_rmse(
     w = lat_w.view(1, -1, 1).to(dtype=torch.float32, device=pred_zscore.device)
 
     def _channel_rmse(idx: int, scale: float = 1.0) -> float:
+        # De-normalize one channel (z-score * std) and convert units with `scale`:
+        # geopotential m^2/s^2 -> gpm (1/g), specific humidity kg/kg -> g/kg (x1000).
         s_c = std[idx].to(dtype=torch.float32, device=pred_zscore.device)
         diff = (pred_zscore[:, idx].float() - target_zscore[:, idx].float()) * s_c * scale
         return float(torch.sqrt(torch.mean(w * (diff ** 2))).item())
@@ -123,7 +125,7 @@ def compute_spectral_retention(
     Args:
         pred_field: (lat, lon) or (B, lat, lon)
         truth_field: (lat, lon) or (B, lat, lon)
-        latitudes: Latitude coordinates array (64,)
+        latitudes: Latitude coordinates array (121,)
         k_c: Cutoff wavenumber
 
     Returns:
@@ -147,6 +149,8 @@ def build_optimizer_and_scheduler(
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
 
     def lr_lambda(current_step: int) -> float:
+        # Multiplier on the base lr: linear ramp 0 -> 1 over warmup_steps, then a cosine decay
+        # floored at 1% so late epochs still make progress.
         if current_step < warmup_steps:
             return float(current_step) / float(max(1, warmup_steps))
         progress = float(current_step - warmup_steps) / float(max(1, total_steps - warmup_steps))
@@ -357,7 +361,19 @@ def train_stage_a(
     max_steps_per_epoch: Optional[int] = None,
     max_val_batches: Optional[int] = None,
 ) -> Path:
-    """Execute Stage A single-step training."""
+    """Stage A: single-step (6 h) training of the normalized residual x(t+6h) - x(t).
+
+    AdamW with linear warmup + cosine decay, latitude-weighted MSE in z-score units and bf16
+    autocast on CUDA. After every epoch the model is validated on 1-step RMSE and on a 5-day
+    rollout over `val_subset_size` start times. The checkpoint with the lowest **1-step Z500
+    RMSE** (5-day RMSE breaks ties) is saved as `best_stageA.pt`, and also as `best.pt` until
+    Stage B replaces it. `last.pt` and `train_log.csv` are written every epoch.
+
+    `max_steps_per_epoch` / `max_val_batches` shorten epochs for smoke tests only.
+
+    Returns:
+        Path to `results/checkpoints/<condition>/seed<seed>/best_stageA.pt`.
+    """
     condition = cfg.get("input_condition", "C0").upper()
     logger.info(f"=== Starting Stage A Training: Condition {condition}, Seed {seed} ===")
 
@@ -658,7 +674,16 @@ def train_stage_b(
     curriculum_steps: List[int] = [2, 4, 8],
     val_subset_size: int = 50,
 ) -> Path:
-    """Execute Stage B multi-step curriculum fine-tuning."""
+    """Stage B: autoregressive fine-tuning with backpropagation through time (BPTT).
+
+    Starting from the Stage A checkpoint, the model is unrolled for 2, then 4, then 8 steps
+    (12/24/48 h), `epochs_per_step` epochs each, at the lower learning rate `train.lr_stage_b`
+    (default 1e-4). The loss is averaged over the unrolled steps, so the model learns to correct
+    errors in its own forecasts rather than only in ERA5 inputs. Activation checkpointing inside
+    `src.rollout.multistep_rollout_with_loss` keeps memory bounded for the 8-step unroll. The
+    checkpoint with the lowest validation **5-day Z500 RMSE** becomes `best.pt`, which is the
+    model used for all reported forecasts.
+    """
     condition = cfg.get("input_condition", "C0").upper()
     logger.info(f"=== Starting Stage B Multi-Step Curriculum Fine-Tuning: Condition {condition}, Seed {seed} ===")
 
@@ -953,6 +978,11 @@ def run_dry_run(cfg: dict, seed: int = 0) -> None:
 
 
 def main() -> None:
+    """Command-line entry point: `python -m src.train --config configs/c0.yaml --seed 0 --stage all`.
+
+    `--dry_run` builds the model from the config and runs one forward/backward pass on synthetic
+    tensors, so the setup can be checked without any data.
+    """
     parser = argparse.ArgumentParser(description="Weather GNN Training Entrypoint")
     parser.add_argument("--config", type=str, default="configs/c0.yaml", help="Path to config file")
     parser.add_argument("--seed", type=int, default=0, help="Random seed")
