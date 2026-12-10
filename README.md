@@ -1,11 +1,8 @@
 # Enhancing Spatial Detail in GNN Weather Forecasts with Digital Image Processing
 
-![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Python 3.10–3.13](https://img.shields.io/badge/python-3.10--3.13-blue.svg)
-![Tests: pytest](https://img.shields.io/badge/tests-59%20passing-brightgreen.svg)
-
-**Author:** Shalender Bhandari, Department of Applied Computer Science, University of Winnipeg
-**Course:** Digital Image Processing, course project
+**Author:** Shalender Bhandari, Department of Applied Computer Science, University of Winnipeg  
+**Course:** Digital Image Processing, course project  
+**Professor:** Dr. Qian Liu
 
 This project treats global weather fields as multi-channel images and tests whether classical
 **digital image processing (DIP)** can restore the small-scale detail that graph neural network
@@ -16,10 +13,6 @@ ERA5 reanalysis data from WeatherBench 2.
 > **Try it in 2 minutes, without a GPU or a download:**
 > `pip install -r requirements.txt`, then `python scripts/smoke_test.py`
 > (see [Quick start](#6-quick-start-cpu-no-download)).
-
-**Course:** Digital Image Processing
-
-**Professor:** Dr. Qian Liu
 
 ---
 
@@ -398,7 +391,7 @@ ablations) are in [`example_outputs/figures/`](example_outputs/README.md#figures
 
 **Acknowledgments**
 
-- Digital Image Processing course, University of Winnipeg, for the project framework and feedback.
+- Dr. Qian Liu and the Digital Image Processing course, University of Winnipeg, for the project framework and feedback.
 - **WeatherBench 2** (Google Research) for the analysis-ready ERA5, climatology, IFS HRES and
   Keisler forecast stores.
 - **ECMWF / Copernicus Climate Change Service** for ERA5. *Contains modified Copernicus Climate
