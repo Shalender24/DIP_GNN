@@ -9,7 +9,7 @@ from src.rollout import step, autoregressive_rollout, multistep_rollout_with_los
 from src.train import LatitudeWeightedMSELoss
 
 
-def test_step_c0_c1_c2():
+def test_step_c0_c1_c2(small_graph):
     """Verify single step() execution produces correct shapes across C0, C1, C2."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     B, H, W = 1, 64, 128
@@ -20,7 +20,7 @@ def test_step_c0_c1_c2():
     high_std = torch.ones(78, device=device)
 
     # 1. Test C0 (in_channels=156)
-    m_c0 = WeatherGNN(in_channels=156, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
+    m_c0 = WeatherGNN(graph=small_graph, in_channels=156, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
     x_next_c0, resid_c0 = step(
         model=m_c0,
         x_prev=x_prev,
@@ -36,7 +36,7 @@ def test_step_c0_c1_c2():
     assert torch.allclose(x_next_c0, expected_c0, atol=1e-5)
 
     # 2. Test C1 (in_channels=468)
-    m_c1 = WeatherGNN(in_channels=468, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
+    m_c1 = WeatherGNN(graph=small_graph, in_channels=468, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
     x_next_c1 = step(
         model=m_c1,
         x_prev=x_prev,
@@ -50,7 +50,7 @@ def test_step_c0_c1_c2():
     assert x_next_c1.shape == (B, 78, H, W)
 
     # 3. Test C2 (in_channels=468)
-    m_c2 = WeatherGNN(in_channels=468, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
+    m_c2 = WeatherGNN(graph=small_graph, in_channels=468, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
     c2_mat = torch.randn(312, 156, device=device)
     x_next_c2 = step(
         model=m_c2,
@@ -64,13 +64,13 @@ def test_step_c0_c1_c2():
     assert x_next_c2.shape == (B, 78, H, W)
 
 
-def test_autoregressive_rollout_shapes():
+def test_autoregressive_rollout_shapes(small_graph):
     """Verify multi-step recursive rollout yields proper temporal trajectory."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     B, H, W = 2, 64, 128
     lead_steps = 4  # 24 hours
 
-    model = WeatherGNN(in_channels=156, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
+    model = WeatherGNN(graph=small_graph, in_channels=156, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
     x_prev = torch.randn(B, 78, H, W, device=device)
     x_curr = torch.randn(B, 78, H, W, device=device)
     res_scale = torch.ones(78, device=device)
@@ -89,13 +89,13 @@ def test_autoregressive_rollout_shapes():
     assert not torch.isinf(rollout).any()
 
 
-def test_multistep_rollout_with_loss_bptt():
+def test_multistep_rollout_with_loss_bptt(small_graph):
     """Verify BPTT backpropagation through multi-step rollout computes gradients."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     B, H, W = 1, 64, 128
     n_steps = 2
 
-    model = WeatherGNN(in_channels=156, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
+    model = WeatherGNN(graph=small_graph, in_channels=156, hidden_dim=32, processor_layers=1, use_checkpointing=False).to(device)
     loss_fn = LatitudeWeightedMSELoss(torch.ones(H, device=device))
 
     x_prev = torch.randn(B, 78, H, W, device=device)

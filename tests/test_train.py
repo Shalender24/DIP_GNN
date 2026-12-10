@@ -82,9 +82,9 @@ def test_compute_physical_rmse():
     assert math.isclose(rmse["q700_rmse"], 3.0, rel_tol=1e-4)
 
 
-def test_checkpoint_save_and_load(tmp_path):
+def test_checkpoint_save_and_load(tmp_path, small_graph):
     """Verify checkpoint save and load preserves model weights, config, and metadata."""
-    model = WeatherGNN(in_channels=156, out_channels=78, hidden_dim=32, processor_layers=1)
+    model = WeatherGNN(graph=small_graph, in_channels=156, out_channels=78, hidden_dim=32, processor_layers=1)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
     ckpt_file = tmp_path / "test_ckpt.pt"
 
@@ -109,7 +109,7 @@ def test_checkpoint_save_and_load(tmp_path):
     assert ckpt_file.exists()
 
     # Load into fresh model
-    new_model = WeatherGNN(in_channels=156, out_channels=78, hidden_dim=32, processor_layers=1)
+    new_model = WeatherGNN(graph=small_graph, in_channels=156, out_channels=78, hidden_dim=32, processor_layers=1)
     new_opt = torch.optim.AdamW(new_model.parameters(), lr=1e-3)
 
     loaded = load_checkpoint(ckpt_file, new_model, new_opt)

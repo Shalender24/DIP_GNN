@@ -30,12 +30,12 @@ def test_seed_determinism():
     assert val1 == val2
 
 
-def test_model_instantiation_and_shapes():
+def test_model_instantiation_and_shapes(small_graph):
     """Verify model forward pass shape and lack of NaNs for C0 (156) and C1/C2 (468)."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     for c_in in [156, 468]:
-        model = WeatherGNN(
+        model = WeatherGNN(graph=small_graph,
             in_channels=c_in,
             out_channels=78,
             hidden_dim=64,
@@ -52,11 +52,11 @@ def test_model_instantiation_and_shapes():
         assert not torch.isinf(out).any()
 
 
-def test_parameter_audit_controlled_comparison():
+def test_parameter_audit_controlled_comparison(small_graph):
     """Verify processor and decoder parameters are strictly identical across C0, C1, and C2."""
-    m_c0 = WeatherGNN(in_channels=156, hidden_dim=256, processor_layers=6)
-    m_c1 = WeatherGNN(in_channels=468, hidden_dim=256, processor_layers=6)
-    m_c2 = WeatherGNN(in_channels=468, hidden_dim=256, processor_layers=6)
+    m_c0 = WeatherGNN(graph=small_graph, in_channels=156, hidden_dim=256, processor_layers=6)
+    m_c1 = WeatherGNN(graph=small_graph, in_channels=468, hidden_dim=256, processor_layers=6)
+    m_c2 = WeatherGNN(graph=small_graph, in_channels=468, hidden_dim=256, processor_layers=6)
 
     bd_c0 = m_c0.get_parameter_breakdown()
     bd_c1 = m_c1.get_parameter_breakdown()
@@ -74,10 +74,10 @@ def test_parameter_audit_controlled_comparison():
     assert bd_c1["encoder_input_params"] == bd_c2["encoder_input_params"]
 
 
-def test_initial_persistence_near_zero():
+def test_initial_persistence_near_zero(small_graph):
     """Verify model initialized with zero/near-zero output head predicts zero residual."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model = WeatherGNN(in_channels=156, hidden_dim=64, processor_layers=2).to(device)
+    model = WeatherGNN(graph=small_graph, in_channels=156, hidden_dim=64, processor_layers=2).to(device)
     x = torch.randn(2, 156, 64, 128, device=device)
 
     with torch.no_grad():
@@ -87,11 +87,11 @@ def test_initial_persistence_near_zero():
     assert out.norm().item() < 1e-5
 
 
-def test_zonal_equivariance_smoke():
+def test_zonal_equivariance_smoke(small_graph):
     """Verify that shifting longitude circularly produces approximately shifted outputs."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     # Small model with small randomized weights to test spatial propagation
-    model = WeatherGNN(in_channels=156, hidden_dim=64, processor_layers=2).to(device)
+    model = WeatherGNN(graph=small_graph, in_channels=156, hidden_dim=64, processor_layers=2).to(device)
     nn.init.normal_(model.out_head[-1].weight, std=0.01)
 
     model.eval()
@@ -113,17 +113,17 @@ def test_zonal_equivariance_smoke():
     assert cos_sim > 0.0, f"Expected positive correlation under zonal shift, got {cos_sim}"
 
 
-def test_single_batch_overfit():
+def test_single_batch_overfit(small_graph):
     """Verify that model can overfit a single batch, reducing loss by > 95%."""
     torch.manual_seed(42)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    model = WeatherGNN(
+    model = WeatherGNN(graph=small_graph,
         in_channels=156, hidden_dim=128, processor_layers=2, use_checkpointing=False
     ).to(device)
     nn.init.normal_(model.out_head[-1].weight, std=0.01)
 
-    target_gen = WeatherGNN(
+    target_gen = WeatherGNN(graph=small_graph,
         in_channels=156, hidden_dim=128, processor_layers=2, use_checkpointing=False
     ).to(device)
 

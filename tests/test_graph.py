@@ -2,7 +2,6 @@
 
 import numpy as np
 import torch
-from pathlib import Path
 from src.graph.build_mesh import (
     generate_icosahedron,
     subdivide_icosahedron,
@@ -61,11 +60,12 @@ def test_grid_nodes_geometry():
     np.testing.assert_allclose(norms, 1.0, atol=1e-4)
 
 
-def test_cached_graph_connectivity():
-    """Verify cached Level 4 graph connectivity and lack of isolated nodes."""
-    graph_path = Path("data/graphs/mesh_L4.pt")
-    if not graph_path.exists():
-        graph_path = build_and_cache_mesh(mesh_level=4)
+def test_cached_graph_connectivity(tmp_path):
+    """Verify Level 4 graph connectivity on a 64x128 grid and lack of isolated nodes.
+
+    Built fresh in a temp folder so the test does not depend on (or overwrite) data/graphs/.
+    """
+    graph_path = build_and_cache_mesh(mesh_level=4, n_lat=64, n_lon=128, cache_dir=str(tmp_path))
 
     graph = torch.load(graph_path, weights_only=True)
 
