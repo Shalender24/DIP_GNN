@@ -1,7 +1,21 @@
 # Enhancing Spatial Detail in GNN Weather Forecasts with Digital Image Processing
 
-**Author:** Shalender Bhandari  
-**Institution:** Department of Applied Computer Science, University of Winnipeg
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+![Python 3.10–3.13](https://img.shields.io/badge/python-3.10--3.13-blue.svg)
+![Tests: pytest](https://img.shields.io/badge/tests-59%20passing-brightgreen.svg)
+
+**Author:** Shalender Bhandari, Department of Applied Computer Science, University of Winnipeg
+**Course:** Digital Image Processing, course project
+
+This project treats global weather fields as multi-channel images and tests whether classical
+**digital image processing (DIP)** can restore the small-scale detail that graph neural network
+(GNN) weather forecasters lose over multi-day forecasts. Three input representations (C0–C2)
+and three output post-processors (P0–P2) are compared in a controlled 3 × 3 design on
+ERA5 reanalysis data from WeatherBench 2.
+
+> **Try it in 2 minutes, without a GPU or a download:**
+> `pip install -r requirements.txt`, then `python scripts/smoke_test.py`
+> (see [Quick start](#6-quick-start-cpu-no-download)).
 
 **Course:** Digital Image Processing
 
@@ -9,279 +23,397 @@
 
 ---
 
-## 1. Project Overview
+## Contents
 
-Autoregressive Graph Neural Network (GNN) weather forecasters trained with deterministic MSE losses produce accurate synoptic-scale predictions, yet tend to attenuate high-wavenumber spatial detail (visual blur) across multi-day rollouts. This repository investigates whether classical **Digital Image Processing (DIP)** operators applied at the **input** (frequency-band decomposition) or **output** (unsharp masking and Wiener spectral restoration) improve spatial fidelity on global atmospheric fields while strictly controlling for model parameter capacity.
-
-### Experimental Design ($3 \times 3$ Factorial)
-
-All conditions share the same 6-layer Encoder–Processor–Decoder `WeatherGNN` backbone (`hidden_dim=256`, Level-5 icosahedral spherical multi-mesh with 10,242 mesh nodes) operating on a **$1.5^\circ$ equiangular latitude–longitude grid ($121 \times 240$, 29,040 grid points)** with **78 atmospheric channels** (6 variables $\times$ 13 pressure levels, 6-hourly steps):
-
-- **Input Representations ($C$):**
-  - `C0` (`configs/c0.yaml`): Baseline concatenated consecutive states $[x(t-6\text{h}),\, x(t)]$ (**156 channels**).
-  - `C1` (`configs/c1.yaml`): Zonal real-FFT band decomposition $[x,\, x_{\text{low}},\, x_{\text{high}}]$ at cutoff wavenumber $k_c = 16$ with variance-normalized high-frequency channels, recomputed dynamically at every autoregressive rollout step (**468 channels**).
-  - `C2` (`configs/c2.yaml`): Capacity control (`c2_variant: C2b`) appending 312 fixed QR-orthogonal $1 \times 1$ channel-mixed features (**468 channels**; identical parameter count to `C1` with zero spatial filtering).
-- **Output Post-Processing ($P$, fitted strictly on validation and frozen prior to testing):**
-  - `P0`: Identity (raw autoregressive GNN rollout).
-  - `P1`: Spherical anomaly unsharp masking (periodic circular padding along longitude, replicate padding across poles, and non-negativity clipping on specific humidity).
-  - `P2`: Five-band latitude-stratified anomaly Wiener spectral restoration (`W_spec`, preserving planetary scales $k \le 2$ at unity gain and clipping gains to $[0.5, 3.0]$).
-
-### Dataset, Splits & Target Fields
-
-- **Source:** WeatherBench 2 ERA5 reanalysis, hourly climatology (`1990–2019`), and operational ECMWF IFS HRES forecasts (`1.5^\circ` conservative equiangular grid; remote GCS URIs configured in `configs/base.yaml`).
-- **Variables (6 $\times$ 13 pressure levels = 78 channels):** `temperature`, `geopotential`, `specific_humidity`, `u_component_of_wind`, `v_component_of_wind`, `vertical_velocity` at `[50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000]` hPa.
-- **Temporal Splits (`configs/base.yaml`):**
-  - **Train:** `2010–2016` (plus `2009-12-31` boundary context for $t-6\text{h}$)
-  - **Validation:** `2017–2018`
-  - **Buffer Gap:** `2019` (excluded)
-  - **Test:** `2020` (access guarded in code; requires `ALLOW_TEST=1`)
-- **Primary Evaluation Fields (`configs/eval.yaml`):** `Z500` (gpm), `T850` (K), `Q700` (g/kg) across 6h–120h (20-step / 5-day) rollouts.
+1. [Research objective](#1-research-objective)
+2. [Method](#2-method)
+3. [Repository structure](#3-repository-structure)
+4. [Requirements](#4-requirements)
+5. [Installation](#5-installation)
+6. [Quick start (CPU, no download)](#6-quick-start-cpu-no-download)
+7. [Data](#7-data)
+8. [Full workflow, step by step](#8-full-workflow-step-by-step)
+9. [Key parameters](#9-key-parameters)
+10. [Outputs](#10-outputs)
+11. [Results](#11-results)
+12. [Known limitations and special considerations](#12-known-limitations-and-special-considerations)
+13. [Author, acknowledgments and citation](#13-author-acknowledgments-and-citation)
 
 ---
 
-## 2. Repository Structure
+## 1. Research objective
+
+GNN forecasters such as Keisler (2022) are trained with a mean-squared-error loss and run
+autoregressively, each 6-hour forecast feeding the next. MSE training rewards smooth "average"
+forecasts, so fine spatial structure (high zonal wavenumbers) degrades over a 5-day forecast.
+In image-processing terms the output gets blurred.
+
+**Image-processing problem:** can classical DIP operators reduce this loss of detail without
+hurting accuracy?
+
+- On the **input**: give the network an explicit low/high frequency decomposition of each field
+  (Fourier band splitting).
+- On the **output**: sharpen the forecast (unsharp masking) or restore its spectrum (Wiener
+  filtering).
+
+**Pre-registered hypotheses** (fixed before any test result was seen; see `docs/planning/`):
+
+- **H1:** Input band decomposition (C1) keeps more high-wavenumber power than the baseline (C0)
+  **and** than a capacity-matched control (C2) at 3–5 day leads, for at most about 2% more RMSE.
+- **H2:** Wiener restoration (P2) brings the spectrum closer to the truth than unsharp masking
+  (P1), at equal or lower RMSE cost.
+- **RQ3:** Are input-side (C) and output-side (P) interventions complementary (gains add up) or
+  redundant?
+
+## 2. Method
+
+Every condition uses the same Encoder–Processor–Decoder **WeatherGNN** (Keisler-style, hidden
+size 256, 6 message-passing layers, level-5 icosahedral multi-mesh with 10,242 nodes). It runs
+on a **1.5° grid (121 × 240 points)** with **78 channels** (6 variables × 13 pressure levels)
+and predicts the 6-hour change of the state.
+
+| Input representation (C) | What the network sees | Channels |
+|---|---|---|
+| **C0**, baseline (`configs/c0.yaml`) | Two consecutive states `[x(t−6h), x(t)]` | 156 |
+| **C1**, band split (`configs/c1.yaml`) | `[x, x_low, x_high]` from a zonal real FFT with cutoff wavenumber k_c = 16; high band variance-normalized; recomputed at every forecast step | 468 |
+| **C2**, capacity control (`configs/c2.yaml`) | `x` plus 312 fixed random-orthogonal 1×1 channel mixtures: same parameter count as C1, **no** frequency information | 468 |
+
+| Output post-processing (P) | Operation (fitted on **validation** data, frozen for test) |
+|---|---|
+| **P0** | None (raw forecast) |
+| **P1** | Unsharp masking of the anomaly (forecast − climatology) with spherical padding: circular in longitude, replicate at the poles; humidity clipped at ≥ 0. Best (σ, λ) chosen per variable and lead |
+| **P2** | Zonal Wiener spectral restoration of the anomaly, in 5 latitude bands; planetary scales k ≤ 2 kept at gain 1; gains clipped to [0.5, 3.0] |
+
+Training runs in two stages: **Stage A**, 40 epochs of single-step training, then **Stage B**,
+fine-tuning by backpropagation through 2-, 4- and 8-step forecasts. Evaluation covers 5-day
+(20-step) forecasts on the held-out year 2020: latitude-weighted RMSE and ACC with
+moving-block bootstrap 95% CIs, mid-latitude zonal power spectra, Gibbs-ringing detection, SSIM
+and gradient correlation.
+
+## 3. Repository structure
 
 ```text
 DIP_Project/
-├── configs/
-│   ├── base.yaml                  # Core data, mesh, and training hyperparameters
-│   ├── c0.yaml, c1.yaml, c2.yaml  # Condition overrides (C0, C1, C2)
-│   ├── eval.yaml                  # Evaluation lead times, variables, bootstrap settings
-│   ├── post/                      # Post-processing configurations (p1.yaml, p2.yaml)
-│   └── ablations/                 # Ablation configurations (k_c sweep, Stage A, etc.)
-├── src/
-│   ├── common/                    # Config loader, geometry, I/O, logging, seeding
-│   ├── data/                      # WeatherBench 2 download, preprocessing, stats, Dataset
-│   ├── dsp/                       # Zonal rFFT band splitting, spherical unsharp, Wiener filter
-│   ├── graph/                     # Level-5 icosahedral multi-mesh & bipartite graph builder
-│   ├── models/                    # WeatherGNN and InteractionLayer message-passing blocks
-│   ├── train.py                   # Stage A (1-step) & Stage B (multi-step BPTT) training
-│   ├── rollout.py                 # Autoregressive step & BPTT rollout engine
-│   ├── forecast.py                # Phase 5 forecast Zarr generator
-│   ├── baselines.py               # Truth, Persistence, Climatology, and IFS HRES builders
-│   ├── evaluate.py                # Phase 7 evaluation metrics, spectra, and hypothesis tests
-│   ├── spectra.py                 # Mid-latitude zonal power spectra & high-k retention
-│   └── bootstrap.py               # Moving-block bootstrap CIs and H1/H2/RQ3 decision rules
-├── scripts/                       # Training, Slurm, rollout, post-proc, eval & figure scripts
-├── tests/                         # Automated pytest unit & integration tests
-├── Makefile                       # Convenience targets for setup, data, train, and test
-├── pyproject.toml                 # Package metadata, Ruff & pytest configuration
-└── requirements.txt               # Python dependencies
+├── README.md               ← you are here
+├── LICENSE                 MIT
+├── CITATION.cff            how to cite this code and the upstream data
+├── requirements.txt        dependencies (minimum versions)
+├── requirements-lock.txt   exact versions of the verified environment
+├── environment.yml         conda alternative (easiest for cartopy on Windows)
+├── pyproject.toml          package metadata, ruff and pytest settings
+├── Makefile                shortcuts for every step (`make help`)
+├── configs/                YAML settings: base.yaml, c0/c1/c2.yaml, eval.yaml, post/, ablations/
+├── src/                    the pipeline as an importable package
+│   ├── common/             config loading (with inheritance), geometry, I/O, logging, seeding
+│   ├── data/               download (WeatherBench 2), preprocessing, normalization stats, Dataset
+│   ├── dsp/                DIP operators: FFT band split, spherical unsharp mask, Wiener filter
+│   ├── graph/              icosahedral multi-mesh and grid↔mesh graph construction
+│   ├── models/             WeatherGNN and the message-passing layer
+│   ├── train.py            Stage A / Stage B training
+│   ├── rollout.py          shared single step and autoregressive forecast
+│   ├── forecast.py         writes 5-day forecasts to Zarr
+│   ├── baselines.py        truth, persistence, climatology and IFS HRES stores
+│   ├── evaluate.py         metrics, bootstrap CIs, hypothesis verdicts
+│   ├── spectra.py          zonal power spectra and high-k retention
+│   └── bootstrap.py        moving-block bootstrap
+├── scripts/                runnable steps: checks, post-processing fit/apply, figures, Slurm jobs,
+│                           smoke test (smoke_test.py) and sample-data generator
+├── tests/                  pytest suite (unit tests + end-to-end smoke test)
+├── sample_data/            29 MB ERA5 extract used by the smoke test (see its README)
+├── example_outputs/        final metrics, figures, fitted P1/P2 parameters, training curves
+└── docs/
+    ├── DATA.md             data sources, access, formats of every intermediate file, disk sizes
+    ├── DECISIONS.md        dated development log
+    └── planning/           original pre-registered plan, plus a table of deviations from it
 ```
 
-*(Runtime directories `data/` and `results/` are created locally during execution and ignored by git.)*
+`data/` and `results/` are created when the pipeline runs. They are gitignored because they hold
+about 150 GB.
 
----
+## 4. Requirements
 
-## 3. Environment Setup
+| | Quick start / tests | Full pipeline |
+|---|---|---|
+| OS | Windows, Linux or macOS | Linux (Slurm scripts) or Windows (PowerShell scripts) |
+| Python | 3.10–3.13 (verified on 3.13) | 3.10+ (training was run on 3.11) |
+| Hardware | Any CPU, 8 GB RAM | NVIDIA GPU with bf16 support; training was run on **1 × H100 80 GB** |
+| Disk | < 1 GB | **at least 150 GB** (see [`docs/DATA.md`](docs/DATA.md#4-disk-space-and-download-time)) |
+| Time | about 2 min (smoke test), about 2 min (`pytest`) | about 3.5 days of training per condition on one H100 (3 conditions in parallel), plus a few hours for download, forecasts and evaluation |
+| Internet | not needed | needed for the download (anonymous, no account) |
 
-- **Python:** `>= 3.10`
-- **Hardware:** NVIDIA GPU with `bf16` support recommended (tested with CUDA; Slurm scripts target Alliance Canada GPUs).
+Main libraries: PyTorch, NumPy, SciPy, xarray, Zarr, Dask, gcsfs, pandas, matplotlib and
+cartopy. See `requirements.txt` for minimum versions and `requirements-lock.txt` for exact ones.
+
+## 5. Installation
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/Shalender24/DIP_Project.git
 cd DIP_Project
 
-# 2. Create and activate a virtual environment
 python -m venv .venv
-source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+source .venv/bin/activate              # Windows PowerShell: .venv\Scripts\Activate.ps1
 
-# 3. Install dependencies
-pip install -r requirements.txt
+# CPU-only PyTorch is enough for the quick start; for a GPU pick a CUDA wheel from pytorch.org
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt        # or, for the exact verified versions: -r requirements-lock.txt
 ```
 
-> **Note for NVIDIA RTX 50-series (Blackwell / sm_120):** Install PyTorch with CUDA 13.0 wheels as noted in `requirements.txt`:
-> ```bash
-> pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130 --force-reinstall
-> ```
-
-Verify the installation with the unit test suite:
+Alternative with conda (installs cartopy's GEOS/PROJ binaries for you):
 
 ```bash
-pytest tests/ -v
-# or: make test
+conda env create -f environment.yml
+conda activate dip-weather-gnn
 ```
 
----
+> **NVIDIA RTX 50-series (Blackwell, sm_120):** CUDA 12.x wheels lack these kernels. Use
+> `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130 --force-reinstall`.
 
-## 4. Data Preparation & Mesh Setup
-
-1. **Inspect remote WeatherBench 2 stores (dry run):**
-   ```bash
-   python -m src.data.download --dry-run
-   ```
-
-2. **Download ERA5, climatology, and IFS HRES stores:**
-   ```bash
-   python -m src.data.download
-   # or: make data
-   ```
-   *(Optional flags: `--dataset {all,era5,climatology,ifs_hres}`, `--years ...`, `--start-year`, `--end-year`, `--start-date`, `--end-date`, `--combine-only`.)*
-
-3. **Validate downloaded data:**
-   ```bash
-   python scripts/check_data.py
-   # or: make check_data
-   ```
-
-4. **Compute normalization statistics (`data/stats/state_stats.npz`), `c2_mix.pt`, and memory-mapped `float16` splits (`data/processed/`):**
-   ```bash
-   python -m src.data.preprocess
-   python scripts/check_phase2.py
-   ```
-
-5. **Build and cache the Level-5 icosahedral multi-mesh (`data/graphs/mesh_L5.pt`):**
-   ```bash
-   python -m src.graph.build_mesh
-   ```
-
----
-
-## 5. Training the Models
-
-### Quick Sanity Dry Run
-Verify model construction, forward/backward passes, and autoregressive step shapes on synthetic tensors before full training:
+Check the installation (about 2 minutes on a CPU; all tests should pass):
 
 ```bash
-python -m src.train --config configs/c0.yaml --seed 0 --dry_run
-# or: make dry_run COND=c0 SEED=0
+pytest -q          # or: make test
 ```
 
-### Full Two-Stage Training (Stage A + Stage B)
-
-Training executes in two stages per `(condition, seed)`:
-1. **Stage A (`--stage A`, default):** 40 epochs of single-step (6h) normalized residual prediction using AdamW (`lr=1e-3`, linear warmup + cosine decay, latitude-weighted MSE, `bf16` AMP).
-2. **Stage B (`--stage B`):** Multi-step autoregressive Backpropagation Through Time (BPTT) curriculum over `[2, 4, 8]` rollout steps (12h, 24h, 48h) with activation checkpointing (`lr_stage_b=1e-4`).
-
-Run both stages automatically (`--stage all`) for each experimental condition:
+## 6. Quick start (CPU, no download)
 
 ```bash
-# Train C0 (Baseline), C1 (Zonal rFFT), and C2 (Capacity Control) for seed 0
-python -m src.train --config configs/c0.yaml --seed 0 --stage all
-python -m src.train --config configs/c1.yaml --seed 0 --stage all
-python -m src.train --config configs/c2.yaml --seed 0 --stage all
+python scripts/smoke_test.py           # or: make smoke
 ```
 
-Checkpoints (`best_stageA.pt`, `best.pt`, `last.pt`) and per-epoch metrics (`train_log.csv`) are saved under `results/checkpoints/{C0,C1,C2}/seed{seed}/`.
+This runs **every stage of the pipeline** on the bundled ERA5 sample (`sample_data/`, 4 time
+steps): normalization → mesh → C0/C1/C2 forecasts (2 steps, 12 h) → P1/P2 post-processing with
+the parameters fitted on validation data → RMSE and spectral retention. Expected output:
 
-**Useful Training Flags (`src/train.py`):**
-- `--stage {A,B,all}`: Run Stage A only, Stage B only (can pass `--resume path/to/best_stageA.pt`), or both sequentially.
-- `--epochs <int>` / `--batch_size <int>`: Override config epoch count or batch size.
-- `--device {cuda,cpu}`: Override execution device.
-- `--max_steps <int>` / `--val_batches <int>`: Limit steps/batches for fast smoke tests.
-
-### Batch & HPC Slurm Training Scripts
-
-```bash
-# Train a single condition + seed with logging to results/logs/
-bash scripts/run_stages_all.sh c0 0
-
-# Train all conditions (c0, c1, c2) across seeds 0, 1, 2 sequentially
-bash scripts/run_stages_all.sh all
-
-# Slurm submission (update --account in the .slurm files before submitting)
-sbatch scripts/submit_stages.slurm c0 0      # Single condition & seed
-sbatch scripts/submit_array.slurm             # Parallel array job for c0, c1, c2 (seed 0)
-sbatch scripts/submit_all_conditions.slurm    # Sequential job for c0, c1, c2 (seed 0)
+```text
+[1/5] sample loaded: states (4, 78, 121, 240), latitudes -90.0..90.0
+[2/5] mesh level 3 built; 3 untrained models (122,254 parameters for C0)
+[3/5] rollouts done: 2 steps for C0, C1, C2
+[4/5] P1/P2 applied with validation-fitted parameters from example_outputs/post_params
+[5/5] wrote smoke_outputs/smoke_metrics.csv and smoke_outputs/smoke_z500.png in 4 s
+...
+SMOKE TEST PASSED
 ```
 
----
+`smoke_outputs/smoke_z500.png` shows Z500 at +12 h (truth, persistence, C1 with P0/P1/P2) and
+each forecast's error against ERA5.
 
-## 6. Forecast Generation & DIP Post-Processing
+Trained checkpoints are not distributed, so the networks here are **untrained**. The output
+layer is zero-initialized, so an untrained model predicts "no change": its forecast equals
+persistence exactly. The script asserts this as a consistency check. The **reported results**
+are in [`example_outputs/`](example_outputs/README.md) and [Results](#11-results). Options:
+`--full-size` builds the real architecture (mesh level 5, 256 hidden, 6 layers), and
+`--checkpoint results/checkpoints/C1/seed0/best.pt` scores a model you trained.
 
-### Step 1: Generate 5-Day Autoregressive Rollouts & Baselines
+## 7. Data
 
-> **Test-Split Guard:** Accessing the 2020 test split raises `PermissionError` unless `ALLOW_TEST=1` (PowerShell: `$env:ALLOW_TEST="1"`).
+| | |
+|---|---|
+| **Source** | [WeatherBench 2](https://weatherbench2.readthedocs.io/en/latest/data-guide.html) (Rasp et al., 2024): ERA5 reanalysis (Hersbach et al., 2020), ERA5 1990–2019 climatology, ECMWF IFS HRES forecasts, Keisler (2022) forecasts |
+| **Access** | Public Google Cloud bucket `gs://weatherbench2/`, read **anonymously**: no account, key or token. Exact store paths are in `configs/base.yaml` and [`docs/DATA.md`](docs/DATA.md) |
+| **Licence** | ERA5 / Copernicus licence: free to use and redistribute with attribution ("Contains modified Copernicus Climate Change Service information") |
+| **Grid / variables** | 1.5° equiangular with poles (121 × 240); temperature, geopotential, specific humidity, u/v wind and vertical velocity at 13 pressure levels (50–1000 hPa) = 78 channels; 6-hourly |
+| **Splits** | train 2010–2016 · validation 2017–2018 · buffer 2019 (unused) · **test 2020** (code refuses to read it unless `ALLOW_TEST=1`) |
+| **Evaluation fields** | Z500 (gpm), T850 (K), Q700 (g/kg) |
+| **In this repo** | `sample_data/`: 4 ERA5 states (2017-01-01) plus the training normalization statistics. See [`sample_data/README.md`](sample_data/README.md) |
+| **Not in this repo** | Full ERA5/IFS copies, processed arrays, forecasts (about 150 GB in total) and checkpoints. All can be regenerated with the steps below |
 
-Run the complete forecast + baseline generation pipeline (builds `truth`, `persistence`, `climatology`, `ifs` baselines and generates `best.pt` / `best_stageA.pt` rollouts for `C0`, `C1`, `C2`):
+The format of every intermediate file (raw Zarr, float16 memory maps, stats `.npz`, mesh `.pt`,
+forecast Zarr with dims `(init_time, lead_hours, var, latitude, longitude)`) is documented in
+[`docs/DATA.md`](docs/DATA.md#3-files-at-each-pipeline-stage).
+
+## 8. Full workflow, step by step
+
+Run every command **from the repository root**. Paths are relative and the scripts add the root
+to `sys.path`. Each step reads the previous step's outputs.
+
+| # | Step | Command | Main inputs → outputs | Approx. time |
+|---|---|---|---|---|
+| 1 | Inspect remote data (optional) | `python -m src.data.download --dry-run` | GCS metadata → console | 1 min |
+| 2 | Download | `python -m src.data.download` | WeatherBench 2 → `data/raw/*.zarr` | hours (bandwidth) |
+| 3 | Check data | `python scripts/check_data.py` | `data/raw/` → console + `results/figures/phase1_check.png` | minutes |
+| 4 | Preprocess | `python -m src.data.preprocess` then `python scripts/check_phase2.py` | `data/raw/` → `data/stats/state_stats.npz`, `c2_mix.pt`, `data/processed/{split}_state.npy` | about 1 h |
+| 5 | Build mesh | `python -m src.graph.build_mesh` | config → `data/graphs/mesh_L5.pt` | minutes |
+| 6 | Dry run | `python -m src.train --config configs/c0.yaml --seed 0 --dry_run` | synthetic tensors → console | 1 min |
+| 7 | Train | `python -m src.train --config configs/{c0,c1,c2}.yaml --seed 0 --stage all` | `data/processed/` → `results/checkpoints/{C0,C1,C2}/seed0/` | about 3.5 days each (H100) |
+| 8 | Forecasts + baselines | `bash scripts/gen_forecasts.sh all cuda` | checkpoints → `results/forecasts/*.zarr` | hours |
+| 9 | Fit P1/P2 (val), apply (test) | `bash scripts/run_phase6.sh` | val/test forecasts → `results/post_params/`, `*_P1.zarr`, `*_P2.zarr` | about 1 h |
+| 10 | Evaluate | `bash scripts/run_phase7.sh` | forecasts → `results/metrics/*.csv`, `hypotheses.md`, figures 1–7 | about 1 h |
+| 11 | Compare and ablate | `bash scripts/make_all_figures.sh` | metrics + forecasts → `results/figures/` | about 30 min |
+
+Windows PowerShell equivalents: `.\scripts\gen_forecasts.ps1 -Split all -Device cuda`,
+`.\scripts\run_phase6.ps1`, `.\scripts\run_phase7.ps1`, `.\scripts\make_all_figures.ps1`.
+With `make`: `make data`, `make preprocess`, `make mesh`, `make train COND=c1`, `make forecast`,
+`make post`, `make eval`, `make figs`.
+
+<details>
+<summary><b>Details and individual commands for steps 2, 7–11</b></summary>
+
+**Download options:** `--dataset {all,era5,climatology,ifs_hres}`, `--years 2010 2011 …`,
+`--start-year/--end-year`, `--start-date/--end-date`, `--combine-only` (merge already downloaded
+yearly chunks). Downloads can be resumed.
+
+**Training stages.** `--stage A` runs 40 epochs of single-step training: AdamW, lr 1e-3, linear
+warmup + cosine decay, latitude-weighted MSE, bf16. `--stage B` fine-tunes with backpropagation
+through 2/4/8-step forecasts at lr 1e-4 (pass `--resume .../best_stageA.pt`). `--stage all`
+runs both. Other flags: `--epochs`, `--batch_size`, `--device {cuda,cpu}`, and `--max_steps` /
+`--val_batches` (short smoke runs). Checkpoints: `best_stageA.pt` is chosen on validation
+1-step Z500 RMSE, `best.pt` on validation 5-day Z500 RMSE (used for all results), and `last.pt`
+is the latest epoch. Training curves go to `train_log.csv`.
+
+**HPC (Slurm).** First set `#SBATCH --account=` and the `module load` / `source …/activate`
+lines in `scripts/*.slurm` for your cluster:
 
 ```bash
-# Linux / macOS / Git Bash
-bash scripts/gen_forecasts.sh all cuda        # splits: val | test | all
-
-# Slurm HPC
+bash scripts/run_stages_all.sh c0 0           # one condition and seed, logs to results/logs/
+sbatch scripts/submit_array.slurm             # C0, C1, C2 in parallel (seed 0)
 sbatch scripts/submit_forecasts.slurm
 ```
 
-```powershell
-# Windows PowerShell
-.\scripts\gen_forecasts.ps1 -Split all -Device cuda
-```
+**Test-split guard.** The 2020 test split raises `PermissionError` unless `ALLOW_TEST=1`
+(bash: `export ALLOW_TEST=1`; PowerShell: `$env:ALLOW_TEST="1"`). `src.evaluate` and
+`scripts/run_ablations.py` set it themselves, because they only score finished forecasts.
 
-Or run individual modules directly:
+**Individual commands:**
 
 ```bash
-# Build baselines (set ALLOW_TEST=1 when --split test)
 python -m src.baselines --split val --baseline all --output_dir results/forecasts
 ALLOW_TEST=1 python -m src.baselines --split test --baseline all --output_dir results/forecasts
-
-# Generate 20-step (5-day) rollout from a checkpoint
 python -m src.forecast --checkpoint results/checkpoints/C0/seed0/best.pt --split val --device cuda
 ALLOW_TEST=1 python -m src.forecast --checkpoint results/checkpoints/C0/seed0/best.pt --split test --device cuda
+
+python scripts/fit_post.py --cond C0 --seed 0 --k-cutoff 16                   # validation only
+ALLOW_TEST=1 python scripts/apply_post.py --cond C0 --seed 0 --split test      # frozen parameters
+
+python -m src.evaluate --split test --seed 0 --k_c 16 --forecast_dir results/forecasts --output_dir results/metrics
+python scripts/compare_keisler.py        # IFS HRES / digitized Keisler (2022) curves
+python scripts/score_keisler_wb2.py      # Keisler 2020 forecasts scored with our own metrics
+python scripts/run_ablations.py          # Stage A vs B, latitude bands, in-loop P1, k_c sweep
 ```
 
-### Step 2: Fit & Apply DIP Post-Processing (`P1` and `P2`)
+</details>
 
-`P1` (unsharp masking) and `P2` (Wiener gains) are fitted strictly on **validation** forecasts (`results/post_params/`) and then applied frozen to **test** forecasts (`results/forecasts/*_test_P1.zarr`, `*_test_P2.zarr`):
+## 9. Key parameters
 
-```bash
-# Automated Phase 6 pipeline (tests -> validation fit -> test application -> diagnostic plots)
-bash scripts/run_phase6.sh
-# Windows PowerShell: .\scripts\run_phase6.ps1
-```
+| Parameter | Value | Where |
+|---|---|---|
+| Grid, channels | 121 × 240, 78 | `configs/base.yaml` → `data.resolution`, `variables`, `pressure_levels` |
+| Band-split cutoff `k_c` | 16 | `data.k_c` (also `--k_c` in `src.evaluate`, `--k-cutoff` in `fit_post.py`) |
+| Band mask | `sharp` (boxcar); `smooth` = Butterworth | `data.mask_type` |
+| C2 variant | `C2b` (orthogonal mixing); `C2a` = channel duplication | `data.c2_variant` |
+| z-score clipping | ±10σ | `data.clip_zscore` |
+| Model | hidden 256, 6 processor layers, mesh level 5 | `model.*` |
+| Optimizer | AdamW, lr 1e-3, weight decay 1e-4, grad clip 1.0, bf16 | `train.*` |
+| Batch size / epochs (Stage A) | 2 / 40 | `train.batch_size`, `train.epochs` |
+| Stage B curriculum | 2 → 4 → 8 steps, 2 epochs each, lr 1e-4 | `src/train.py::train_stage_b`, `train.lr_stage_b` |
+| P1 search | σ ∈ {0.5, 1.0, 1.5, 2.0} grid cells × λ ∈ {0, 0.25, …, 2.0}, at most +2% RMSE on validation | `scripts/fit_post.py` (`--max-rmse-inflation 1.02`) |
+| P2 | 5 latitude bands, SNR prior 10, gains in [0.5, 3.0] | `configs/post/p2.yaml`, `src/dsp/wiener.py` |
+| Bootstrap | 1,000 resamples, 7-day blocks, 95% CI | `configs/eval.yaml` |
+| Seed | 0 | `--seed` |
 
-Or run per condition manually:
+Condition configs (`c0/c1/c2.yaml`) and ablation configs inherit from `base.yaml` through a
+`base_config:` key and override only what differs. See `configs/ablations/README.md`.
 
-```bash
-# 1. Fit P1 & P2 on validation split only
-python scripts/fit_post.py --cond C0 --seed 0 --k-cutoff 16
-python scripts/fit_post.py --cond C1 --seed 0 --k-cutoff 16
-python scripts/fit_post.py --cond C2 --seed 0 --k-cutoff 16
+## 10. Outputs
 
-# 2. Apply frozen parameters to test split
-ALLOW_TEST=1 python scripts/apply_post.py --cond C0 --seed 0 --split test
-ALLOW_TEST=1 python scripts/apply_post.py --cond C1 --seed 0 --split test
-ALLOW_TEST=1 python scripts/apply_post.py --cond C2 --seed 0 --split test
-```
+| Location | Content |
+|---|---|
+| `results/checkpoints/<C>/seed0/` | `best_stageA.pt`, `best.pt`, `last.pt`, `train_log.csv` |
+| `results/forecasts/` | Forecast Zarr stores for every C × P combination and the baselines (val and test) |
+| `results/post_params/` | Fitted P1 (`.json`) and P2 (`.npz`) parameters |
+| `results/metrics/` | `metrics_long.csv` (all metrics), `headline_metrics.csv`, `delta_metrics.csv`, `hypotheses.md`, comparison and ablation tables |
+| `results/figures/` | Figures 1–7, comparison and ablation figures, diagnostic checks |
+| `results/logs/` | Training and Slurm logs |
 
----
+A copy of the final metrics, figures, P1/P2 parameters and training curves is committed in
+[`example_outputs/`](example_outputs/README.md), with SHA-256 checksums for comparing a re-run.
 
-## 7. Evaluation, Benchmarks & Ablations
+## 11. Results
 
-### Full Test-Set Evaluation & Hypothesis Testing
+Test year 2020, seed 0, latitude-weighted RMSE (lower is better; full table with 95% bootstrap
+CIs in `example_outputs/metrics/headline_metrics.csv`):
 
-Computes latitude-weighted RMSE, ACC, 1,000-resample moving-block bootstrap 95% confidence intervals, bias, mid-latitude zonal spectral retention ($k > k_c$), Gibbs ringing fraction, SSIM, gradient-magnitude correlation, humidity clipping fraction, pre-registered hypothesis verdicts (`H1`, `H2`, `RQ3`), and 7 diagnostic figures:
+| Model | Z500 3 d [gpm] | Z500 5 d [gpm] | T850 3 d [K] | T850 5 d [K] | Q700 3 d [g/kg] | Q700 5 d [g/kg] |
+|---|---|---|---|---|---|---|
+| Persistence | 97.09 | 106.86 | 4.31 | 4.58 | 2.07 | 2.15 |
+| Climatology | 83.34 | 83.37 | 3.43 | 3.43 | 1.60 | 1.60 |
+| C0 + P0 (baseline GNN) | 31.96 | 55.09 | 1.80 | 2.69 | 1.23 | 1.64 |
+| C0 + P2 | 31.20 | **52.40** | 1.75 | 2.53 | 1.20 | 1.53 |
+| C1 + P0 (band split) | 31.89 | 55.95 | 1.75 | 2.60 | 1.15 | 1.46 |
+| C1 + P2 | 31.48 | 53.91 | **1.72** | **2.48** | **1.13** | **1.39** |
+| C2 + P0 (capacity control) | 33.90 | 56.23 | 1.80 | 2.65 | 1.17 | 1.48 |
+| C2 + P2 | 33.57 | 54.85 | 1.77 | 2.52 | 1.14 | 1.40 |
 
-```bash
-# Automated Phase 7 pipeline (unit tests -> IFS check -> metrics -> 7 figures)
-bash scripts/run_phase7.sh
-# Windows PowerShell: .\scripts\run_phase7.ps1
-```
+Pre-registered hypothesis verdicts (`example_outputs/metrics/hypotheses.md`):
 
-Or run the evaluation module directly:
+- **H1, not supported.** C1 matches C0's RMSE (within 2%), but its mid-latitude high-k
+  retention does not exceed both C0 and C2. "Retention" is the ratio of forecast to ERA5 power
+  at k > k_c; 1 means a perfect match, and persistence scores 1 by construction.
+- **H2, supported.** P2 moves the spectrum closer to ERA5 than P1, and it also *lowers* RMSE at
+  every lead, for every variable and condition. P1 never helps: validation selects λ = 0
+  (no sharpening) for Z500, and it slightly raises T850/Q700 RMSE. No Gibbs ringing was
+  detected for either filter.
+- **RQ3, interfering.** Combining C1 and P2 gives less than the sum of their separate effects.
 
-```bash
-ALLOW_TEST=1 python -m src.evaluate \
-    --split test \
-    --seed 0 \
-    --k_c 16 \
-    --forecast_dir results/forecasts \
-    --output_dir results/metrics
-```
+| RMSE vs lead time (Fig. 1) | C × P heat maps at +72 h (Fig. 4) |
+|---|---|
+| ![RMSE vs lead](example_outputs/figures/fig1_rmse_vs_lead.png) | ![3x3 heat maps](example_outputs/figures/fig4_heatmaps_3x3.png) |
 
-Outputs are written to `results/metrics/` (`metrics_long.csv`, `headline_metrics.csv`, `delta_metrics.csv`, `hypotheses.md`).
+More figures (spectra, cyclone case study, Pareto front, ringing, Keisler/IFS comparison,
+ablations) are in [`example_outputs/figures/`](example_outputs/README.md#figures-figures).
 
-### Keisler (2022) / IFS HRES Comparison & Ablations
+## 12. Known limitations and special considerations
 
-```bash
-# Comparative evaluation vs digitized Keisler (2022) curves and IFS HRES
-python scripts/compare_keisler.py
+- **Single seed.** Only seed 0 was trained (the plan targeted 3 seeds), so differences between
+  conditions do not include seed-to-seed variance. The bootstrap CIs cover sampling over
+  forecast start times only.
+- **Resolution and training length.** 1.5° and 7 training years, versus 1° and 40 years in
+  Keisler (2022). Absolute RMSE values are not directly comparable with published models.
+  The Keisler comparison is therefore made relative to the internal C0 + P0 baseline, plus
+  `score_keisler_wb2.py`.
+- **Checkpoints are not distributed.** Reproducing the numbers above needs retraining
+  (about 3.5 GPU-days per condition on an H100).
+- **Stale narrative summaries.** The Markdown summaries written by `scripts/compare_keisler.py`
+  and `scripts/run_ablations.py` (`comparison_summary.md`, `ablations_summary.md`) contain prose
+  and some numbers hardcoded from an early 2.8125° prototype. Use the computed CSVs instead.
+  `docs/planning/` also describes that prototype; see its deviations table.
+- **Ablations re-score existing forecasts.** The k_c sensitivity ablation re-evaluates the
+  k_c = 16 C1 model at different evaluation cutoffs. The `configs/ablations/abl1_kc*.yaml`
+  retraining configs were not trained, and training them overwrites `results/checkpoints/C1/`
+  (see `configs/ablations/README.md`).
+- **Run from the repository root**, otherwise relative paths (`configs/`, `data/`, `results/`)
+  do not resolve.
+- **Test-split guard:** set `ALLOW_TEST=1` only for the final test steps (8–10).
+- **Slurm scripts** contain a placeholder account (`def-yourpi`) and cluster-specific
+  `module load` lines. Edit them before use.
+- **cartopy** (used only by a few plotting scripts) can be hard to pip-install on Windows; use
+  `environment.yml`. The smoke test and the tests do not need it.
+- **Windows + gcsfs:** Python can hang on exit after reading from Google Cloud. The download
+  scripts that are affected call `os._exit(0)` once all files are written.
+- **Disk:** the full pipeline needs at least 150 GB. The training split alone is a 46 GB
+  memory-mapped array.
 
-# Ablations: Stage A vs Stage B, zonal latitude bands, in-loop vs post-hoc stability, k_c sweep
-python scripts/run_ablations.py
+## 13. Author, acknowledgments and citation
 
-# Regenerate all evaluation, comparison, and ablation figures (results/figures/)
-bash scripts/make_all_figures.sh
-# Windows PowerShell: .\scripts\make_all_figures.ps1
-```
+**Author:** Shalender Bhandari, Department of Applied Computer Science, University of Winnipeg.
+
+**Acknowledgments**
+
+- Digital Image Processing course, University of Winnipeg, for the project framework and feedback.
+- **WeatherBench 2** (Google Research) for the analysis-ready ERA5, climatology, IFS HRES and
+  Keisler forecast stores.
+- **ECMWF / Copernicus Climate Change Service** for ERA5. *Contains modified Copernicus Climate
+  Change Service information [2026].*
+- **Keisler (2022)** and **GraphCast (Lam et al., 2023)**, whose architectures this model follows.
+- Training used GPU resources on a Slurm cluster (Alliance Canada).
+
+**References**
+
+- Hersbach, H., et al. (2020). The ERA5 global reanalysis. *QJRMS*, 146(730), 1999–2049. https://doi.org/10.1002/qj.3803
+- Rasp, S., et al. (2024). WeatherBench 2: A benchmark for the next generation of data-driven global weather models. *JAMES*, 16(6). https://doi.org/10.1029/2023MS004019
+- Keisler, R. (2022). Forecasting Global Weather with Graph Neural Networks. arXiv:2202.07575.
+- Lam, R., et al. (2023). Learning skillful medium-range global weather forecasting. *Science*, 382(6677), 1416–1421.
+
+**License:** code under the [MIT License](LICENSE). Data keep their original licences (see
+[Data](#7-data)).
+
+**Citation:** see [`CITATION.cff`](CITATION.cff) (GitHub shows a "Cite this repository" button).
