@@ -2,6 +2,8 @@
 
 **Author:** Shalender Bhandari  
 **Institution:** Department of Applied Computer Science, University of Winnipeg
+**Course:** Digital Image Processing
+**Professor:** Dr. Qian Liu
 
 ---
 
