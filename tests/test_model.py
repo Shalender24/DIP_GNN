@@ -15,7 +15,7 @@ def test_config_inheritance():
     cfg = load_config("configs/c0.yaml")
     assert cfg["input_condition"] == "C0"
     assert "data" in cfg
-    assert cfg["data"]["resolution"] == [64, 128]
+    assert cfg["data"]["resolution"] == [121, 240]
     assert cfg["model"]["in_channels"] == 156
 
 

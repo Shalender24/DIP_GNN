@@ -33,8 +33,8 @@ def step(
 
     Args:
         model: WeatherGNN model.
-        x_prev: State tensor at t-6h in z-score units (..., 78, 64, 128).
-        x_curr: State tensor at t in z-score units (..., 78, 64, 128).
+        x_prev: State tensor at t-6h in z-score units (..., 78, 121, 240).
+        x_curr: State tensor at t in z-score units (..., 78, 121, 240).
         condition: 'C0', 'C1', or 'C2'.
         k_c: Cutoff wavenumber for C1 zonal band splitting.
         residual_scale: Standard deviation of residuals for un-normalization, shape (78,).
@@ -45,8 +45,8 @@ def step(
         return_residual: If True, also return predicted normalized residual.
 
     Returns:
-        x_next: State tensor at t+6h in z-score units (..., 78, 64, 128).
-        (Optional) resid: Normalized residual output of model (..., 78, 64, 128).
+        x_next: State tensor at t+6h in z-score units (..., 78, 121, 240).
+        (Optional) resid: Normalized residual output of model (..., 78, 121, 240).
     """
     # 1. Build input representation according to condition
     inp = build_input(
@@ -97,8 +97,8 @@ def autoregressive_rollout(
 
     Args:
         model: Trained WeatherGNN model.
-        x_prev: Initial state at t-6h (B, 78, 64, 128).
-        x_curr: Initial state at t (B, 78, 64, 128).
+        x_prev: Initial state at t-6h (B, 78, 121, 240).
+        x_curr: Initial state at t (B, 78, 121, 240).
         lead_steps: Number of recursive 6-hour steps (e.g. 20 steps = 5 days, 40 steps = 10 days).
         condition: 'C0', 'C1', or 'C2'.
         k_c: Cutoff wavenumber for C1.
@@ -110,7 +110,7 @@ def autoregressive_rollout(
         device: Execution device (inferred from model/tensors if None).
 
     Returns:
-        Forecast sequence tensor of shape (B, lead_steps, 78, 64, 128) in z-score units (on CPU).
+        Forecast sequence tensor of shape (B, lead_steps, 78, 121, 240) in z-score units (on CPU).
     """
     model.eval()
     predictions: List[torch.Tensor] = []
@@ -139,7 +139,7 @@ def autoregressive_rollout(
             curr_prev = curr_curr
             curr_curr = x_next
 
-    # Stack along time lead dimension: (B, lead_steps, 78, 64, 128)
+    # Stack along time lead dimension: (B, lead_steps, 78, 121, 240)
     return torch.stack(predictions, dim=1)
 
 
@@ -166,9 +166,9 @@ def multistep_rollout_with_loss(
 
     Args:
         model: WeatherGNN model.
-        x_prev: State at t-6h (B, 78, 64, 128).
-        x_curr: State at t (B, 78, 64, 128).
-        targets: Target ground-truth states (B, n_steps, 78, 64, 128).
+        x_prev: State at t-6h (B, 78, 121, 240).
+        x_curr: State at t (B, 78, 121, 240).
+        targets: Target ground-truth states (B, n_steps, 78, 121, 240).
         loss_fn: Criterion computing latitude-weighted MSE between residual / state.
         condition: 'C0', 'C1', or 'C2'.
         k_c: Cutoff wavenumber.

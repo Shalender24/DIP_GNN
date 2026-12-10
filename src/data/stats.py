@@ -132,7 +132,7 @@ def compute_residuals_and_high_std(
     """Compute 6-hour residual std and high-frequency band std on z-scored training data.
 
     Args:
-        train_state_mmap: Memory-mapped z-scored array of shape (T, 78, 64, 128).
+        train_state_mmap: Memory-mapped z-scored array of shape (T, 78, 121, 240).
         k_c: Cutoff wavenumber along longitude.
         chunk_size: Number of timesteps per processing batch.
 

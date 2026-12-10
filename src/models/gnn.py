@@ -13,8 +13,8 @@ class WeatherGNN(nn.Module):
     """Encoder-Processor-Decoder Graph Neural Network for global weather prediction.
 
     Follows the Keisler (2022) and GraphCast architecture:
-      1. Grid Encoder: Maps (B, C_in, 64, 128) lat-lon grid + static coordinates to mesh latents.
-      2. Mesh Processor: Multi-layer message passing on refined icosahedron (Level 4, 2562 nodes).
+      1. Grid Encoder: Maps (B, C_in, 121, 240) lat-lon grid + static coordinates to mesh latents.
+      2. Mesh Processor: Multi-layer message passing on refined icosahedron (level 5 by default: 10,242 nodes).
       3. Grid Decoder: Bipartite mesh-to-grid message passing and linear head to 78 residual channels.
 
     Controlled comparison guarantee:
@@ -122,13 +122,13 @@ class WeatherGNN(nn.Module):
         """Forward pass.
 
         Args:
-            x: Input tensor of shape (B, C_in, 64, 128).
+            x: Input tensor of shape (B, C_in, 121, 240).
 
         Returns:
-            Residual prediction of shape (B, out_channels, 64, 128).
+            Residual prediction of shape (B, out_channels, 121, 240).
         """
         B, C, H, W = x.shape
-        # 1. Flatten lat-lon grid: (B, C_in, 8192) -> (B, 8192, C_in)
+        # 1. Flatten lat-lon grid: (B, C_in, 29040) -> (B, 29040, C_in)
         x_flat = x.view(B, C, H * W).permute(0, 2, 1)
 
         # 2. Append static positional features and project
@@ -165,7 +165,7 @@ class WeatherGNN(nn.Module):
             h_mesh, h_grid, self.m2g_edge_index, self.m2g_edge_feat
         )
 
-        # 7. Output residual head: (B, 8192, out_channels) -> (B, out_channels, 64, 128)
+        # 7. Output residual head: (B, 29040, out_channels) -> (B, out_channels, 121, 240)
         res_flat = self.out_head(h_grid_out)
         res = res_flat.permute(0, 2, 1).view(B, self.out_channels, H, W)
         return res

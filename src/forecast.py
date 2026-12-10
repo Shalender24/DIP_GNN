@@ -43,12 +43,12 @@ def denormalize_to_eval_vars(
     """Extract and denormalize evaluation variables (Z500, T850, Q700) to physical units.
 
     Args:
-        state_zscore: Normalized state array or tensor with shape (..., 78, 64, 128).
+        state_zscore: Normalized state array or tensor with shape (..., 78, 121, 240).
         mean: Channel means of shape (78,).
         std: Channel standard deviations of shape (78,).
 
     Returns:
-        Array of shape (..., 3, 64, 128) in physical units:
+        Array of shape (..., 3, 121, 240) in physical units:
             - channel 0: Z500 in gpm
             - channel 1: T850 in K
             - channel 2: Q700 in g/kg

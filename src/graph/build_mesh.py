@@ -120,7 +120,7 @@ def build_grid_nodes(n_lat: int = 121, n_lon: int = 240) -> Tuple[np.ndarray, np
     """Generate equiangular grid coordinates and node features.
 
     Handles both standard grids with poles (e.g. 181x360, where lats include +/-90)
-    and cell-center offset grids (e.g. 64x128).
+    and cell-center offset grids (e.g. 64x128; this project uses 121x240 with poles).
 
     Returns:
         grid_xyz: 3D Cartesian coordinates (N_grid, 3) on unit sphere.
