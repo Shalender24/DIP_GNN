@@ -1,0 +1,5 @@
+{
+  "source": "gs://weatherbench2/datasets/era5/1959-2023_01_10-6h-240x121_equiangular_with_poles_conservative.zarr",
+  "license": "Contains modified Copernicus Climate Change Service information [2026].",
+  "note": "Subset for the smoke test, written by scripts/make_sample_data.py"
+}

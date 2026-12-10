@@ -1,0 +1,3 @@
+{
+  "source": "gs://weatherbench2/datasets/era5-hourly-climatology/1990-2019_6h_240x121_equiangular_with_poles_conservative.zarr"
+}
