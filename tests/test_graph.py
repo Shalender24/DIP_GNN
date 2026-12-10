@@ -8,7 +8,7 @@ from src.graph.build_mesh import (
     build_grid_nodes,
     build_and_cache_mesh,
 )
-from src.common.geometry import lat_weights, latlon_to_cartesian
+from src.common.geometry import lat_weights
 
 
 def test_icosahedron_topology():

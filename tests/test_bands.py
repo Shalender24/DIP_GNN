@@ -1,6 +1,5 @@
 """Unit tests for frequency band splitting, masks, and input representations."""
 
-import pytest
 import numpy as np
 import torch
 

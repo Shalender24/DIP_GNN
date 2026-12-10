@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 
 from src.common.config import load_config
 from src.common.logging import setup_logger
-from src.data.stats import load_stats, CHANNEL_NAMES
+from src.data.stats import load_stats
 from src.spectra import compute_zonal_power_spectrum
 
 logger = setup_logger("plot_spectrum")

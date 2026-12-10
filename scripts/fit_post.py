@@ -15,10 +15,9 @@ Pre-registered selection rule for P1:
 import argparse
 import hashlib
 import json
-import os
 import sys
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Dict, Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

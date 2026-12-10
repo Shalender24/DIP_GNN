@@ -1,12 +1,10 @@
 """Unit tests for dataset loading, normalization stats, and security guards."""
 
 import os
-from pathlib import Path
 import pytest
 import numpy as np
-import torch
 
-from src.data.dataset import WeatherDataset, WeatherBenchDataset
+from src.data.dataset import WeatherDataset
 from src.data.stats import (
     CHANNEL_NAMES,
     compute_latitude_weights,

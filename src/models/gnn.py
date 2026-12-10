@@ -5,7 +5,7 @@ from typing import Dict, Any, Optional, Union
 import torch
 import torch.nn as nn
 
-from src.models.layers import MLP, InteractionLayer
+from src.models.layers import InteractionLayer
 from src.graph.build_mesh import build_and_cache_mesh
 
 

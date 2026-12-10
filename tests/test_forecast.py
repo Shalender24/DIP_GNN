@@ -2,9 +2,6 @@
 
 import numpy as np
 import pandas as pd
-import pytest
-import torch
-import xarray as xr
 
 from src.forecast import (
     denormalize_to_eval_vars,
@@ -15,7 +12,6 @@ from src.forecast import (
     Q700_IDX,
     G_ACCEL,
 )
-from src.baselines import save_eval_dataset
 
 
 def test_denormalize_to_eval_vars():

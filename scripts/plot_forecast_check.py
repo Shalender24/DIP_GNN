@@ -9,7 +9,7 @@ At lead day 3 (lead_hours = 72).
 import argparse
 import sys
 from pathlib import Path
-from typing import Optional, Union
+from typing import Union
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:

@@ -144,7 +144,7 @@ def validate_era5(dataset_path: Path, figure_path: Optional[Path] = None) -> boo
         if 150.0 <= t_min and t_max <= 335.0:
             print("      -> PASS: Within expected physical range [150, 335] K.")
         else:
-            print(f"      -> FAIL: Outside physical temperature bounds!")
+            print("      -> FAIL: Outside physical temperature bounds!")
             all_passed = False
 
     if "geopotential" in ds.data_vars and "level" in ds.dims and 500 in ds.level.values:

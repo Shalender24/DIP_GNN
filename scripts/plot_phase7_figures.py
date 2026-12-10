@@ -13,7 +13,6 @@ Outputs both 300 dpi PNG and vector PDF for:
 import argparse
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

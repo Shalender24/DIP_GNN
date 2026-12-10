@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Dict, Any, Optional, Tuple, List, Union
+from typing import Dict, Any, Optional, Tuple, List
 
 import numpy as np
 import torch
@@ -22,10 +22,9 @@ from torch.utils.data import DataLoader
 
 from src.common.config import load_config
 from src.common.seed import set_seed
-from src.common.logging import setup_logger, MetricLogger
-from src.common.geometry import lat_weights
+from src.common.logging import setup_logger
 from src.data.dataset import WeatherDataset
-from src.data.stats import load_stats, CHANNEL_NAMES
+from src.data.stats import load_stats
 from src.data.inputs import load_c2_matrix
 from src.models.gnn import WeatherGNN
 from src.rollout import step, autoregressive_rollout, multistep_rollout_with_loss

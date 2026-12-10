@@ -16,7 +16,7 @@ Metrics:
 import argparse
 import os
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple, Union
+from typing import Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 from scipy.ndimage import uniform_filter
@@ -31,7 +31,6 @@ from src.spectra import (
 )
 from src.bootstrap import (
     bootstrap_metric_ci,
-    paired_block_bootstrap_ci,
     evaluate_hypotheses,
 )
 

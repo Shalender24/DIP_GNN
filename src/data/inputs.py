@@ -1,9 +1,8 @@
 """Input representation builders for C0, C1, and C2 conditions."""
 
 from pathlib import Path
-from typing import Optional, Union, Tuple
+from typing import Optional, Union
 import torch
-import torch.nn.functional as F
 import numpy as np
 
 from src.dsp.fft_bands import split_bands_zonal

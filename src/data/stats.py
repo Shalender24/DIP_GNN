@@ -1,10 +1,9 @@
 """Mean, standard deviation, and residual statistic computation for normalization."""
 
 from pathlib import Path
-from typing import Dict, List, Tuple, Optional, Union, Any
+from typing import Dict, List, Tuple, Union, Any
 import numpy as np
 import xarray as xr
-import torch
 
 from src.common.logging import setup_logger
 from src.dsp.fft_bands import split_bands_zonal

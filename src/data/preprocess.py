@@ -1,8 +1,7 @@
 """Preprocessing raw weather fields into normalized, memory-mapped format."""
 
-import sys
 from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Tuple
 import numpy as np
 import xarray as xr
 
@@ -16,7 +15,6 @@ from src.data.stats import (
     compute_training_mean_std,
     compute_residuals_and_high_std,
     save_stats,
-    load_stats,
 )
 from src.data.inputs import generate_c2b_matrix
 

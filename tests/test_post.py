@@ -10,7 +10,6 @@ Tests formal mathematical invariants specified in PHASE_06_POSTPROCESSING.md:
 """
 
 import numpy as np
-import pytest
 import torch
 
 from src.dsp.unsharp import unsharp_mask, gaussian_blur_spherical
@@ -18,8 +17,6 @@ from src.dsp.wiener import (
     estimate_cross_power_spectra,
     compute_wiener_gains,
     apply_wiener_filter,
-    get_latitude_band_indices,
-    fit_wiener_gains,
 )
 
 

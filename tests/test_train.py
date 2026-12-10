@@ -1,17 +1,13 @@
 """Unit tests for Phase 4 training pipeline, loss functions, metrics, and checkpoints."""
 
 import math
-import tempfile
-from pathlib import Path
 import numpy as np
-import pytest
 import torch
 import torch.nn as nn
 
 from src.train import (
     LatitudeWeightedMSELoss,
     compute_physical_rmse,
-    compute_spectral_retention,
     save_checkpoint,
     load_checkpoint,
     build_optimizer_and_scheduler,
@@ -21,7 +17,6 @@ from src.train import (
     G_ACCEL,
 )
 from src.models.gnn import WeatherGNN
-from src.rollout import step, autoregressive_rollout, multistep_rollout_with_loss
 
 
 def test_lat_weighted_mse_loss():
@@ -150,7 +145,7 @@ def test_build_optimizer_and_scheduler():
 
 def test_evaluate_validation_streaming_matches_physical_rmse():
     """Verify streaming evaluate_validation matches compute_physical_rmse without storing 78ch batches."""
-    from torch.utils.data import DataLoader, TensorDataset
+    from torch.utils.data import DataLoader
     from src.train import evaluate_validation
 
     class ZeroModel(nn.Module):

@@ -1,7 +1,5 @@
 """Unit and integration tests for WeatherGNN architecture, equivariance, and overfit."""
 
-import numpy as np
-import pytest
 import torch
 import torch.nn as nn
 

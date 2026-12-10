@@ -1,6 +1,6 @@
 """Neural network building blocks and interaction layers for GNN weather forecasting."""
 
-from typing import Optional, List
+from typing import List
 import torch
 import torch.nn as nn
 

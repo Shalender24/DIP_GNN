@@ -1,7 +1,5 @@
 """Unit tests for single-step transition and autoregressive rollout engine."""
 
-import numpy as np
-import pytest
 import torch
 
 from src.models.gnn import WeatherGNN

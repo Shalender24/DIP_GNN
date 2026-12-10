@@ -1,7 +1,7 @@
 """Stationary block bootstrap for robust hypothesis testing and confidence intervals."""
 
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple, Union, Any
+from typing import Callable, Dict, Optional, Tuple, Union, Any
 import numpy as np
 import pandas as pd
 

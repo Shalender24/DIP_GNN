@@ -1,9 +1,7 @@
 """Unit tests for Phase 1 download utilities and validation routines."""
 
-import pytest
 import numpy as np
 import xarray as xr
-from pathlib import Path
 from src.common.config import load_config
 from scripts.check_data import validate_era5
 

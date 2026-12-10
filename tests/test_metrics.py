@@ -1,15 +1,11 @@
 """Unit tests for weather verification metrics, spectra, and bootstrap statistics (Phase 7)."""
 
 import numpy as np
-import pytest
 
 from src.evaluate import (
     compute_lat_weighted_rmse,
-    compute_lat_weighted_rmse_per_init,
     compute_acc,
     compute_bias,
-    compute_ssim_2d,
-    compute_gradient_correlation,
     compute_ringing_indicator,
 )
 from src.spectra import (

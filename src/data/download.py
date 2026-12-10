@@ -10,7 +10,6 @@ Features:
 """
 
 import argparse
-import sys
 import shutil
 import gc
 from pathlib import Path
