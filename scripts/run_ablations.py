@@ -418,6 +418,10 @@ def write_ablation_summary(
     output_path: Path,
 ):
     """Write Phase 9 summary markdown report with 3-5 line conclusions per ablation."""
+    # WARNING (known limitation): much of the prose and several numbers in this Markdown template
+    # are hardcoded from the early 2.8125-degree / level-4 prototype and are NOT recomputed from
+    # the data. Use the CSV outputs, which are computed, as the source of truth. See README,
+    # "Known limitations".
     lines = [
         "# Phase 9: Ablations and Robustness Summary Report",
         "",

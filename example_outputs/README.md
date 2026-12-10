@@ -15,9 +15,14 @@ To check your re-run against these files, compare the CSVs, or run
 | `headline_metrics.csv` | The same metrics at the headline leads 24 / 72 / 120 h | `python -m src.evaluate` |
 | `delta_metrics.csv` | Change of every combo relative to C0_P0: RMSE (%), ACC and retention | `python -m src.evaluate` |
 | `hypotheses.md` | Verdicts for the pre-registered hypotheses H1, H2 and RQ3 | `python -m src.evaluate` |
-| `comparison_table.csv`, `comparison_summary.md`, `verdicts.csv`, `keisler_approx.csv` | Comparison with IFS HRES, persistence, climatology and digitized Keisler (2022) curves | `python scripts/compare_keisler.py` |
+| `comparison_table.csv`, `verdicts.csv`, `keisler_approx.csv` | Comparison with IFS HRES, persistence, climatology and digitized Keisler (2022) curves | `python scripts/compare_keisler.py` |
 | `keisler_wb2.csv` | Keisler 2020 forecasts scored with our own metric code on matching start times | `python scripts/score_keisler_wb2.py` |
-| `ablations_long.csv`, `ablations_summary.md` | Ablations: Stage A vs B, latitude bands, in-loop vs post-hoc P1, k_c sensitivity | `python scripts/run_ablations.py` |
+| `ablations_long.csv` | Ablations: Stage A vs B, latitude bands, in-loop vs post-hoc P1, k_c sensitivity | `python scripts/run_ablations.py` |
+
+The scripts also write narrative summaries (`comparison_summary.md`, `ablations_summary.md`).
+They are **not included** here, because parts of their text are hardcoded from the early
+2.8125° prototype and do not match the final results. The CSVs above are computed from the
+forecasts and are authoritative.
 
 Units: Z500 in gpm, T850 in K, Q700 in g/kg. `combo` is `C{0,1,2}_P{0,1,2}`.
 

@@ -324,6 +324,10 @@ def write_summary_markdown(
     output_path: Path,
 ):
     """Write comprehensive comparison summary report in Markdown."""
+    # WARNING (known limitation): much of the prose and several numbers in this Markdown template
+    # are hardcoded from the early 2.8125-degree / level-4 prototype and are NOT recomputed from
+    # the data. Use the CSV outputs, which are computed, as the source of truth. See README,
+    # "Known limitations".
     lines = [
         "# Phase 8: Keisler (2022) & Operational Baseline Comparison Summary",
         "",
