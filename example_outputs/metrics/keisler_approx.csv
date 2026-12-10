@@ -1,0 +1,19 @@
+var,lead_hours,lead_days,metric,keisler_approx,keisler_tol,ifs_hres_approx,source,unit,notes
+Z500,24,1,rmse,15.3,1.0,13.5,Fig 7 (Keisler 2022 / WB2),gpm,1.0 deg resolution; ~150 m2/s2
+Z500,72,3,rmse,41.0,2.5,33.0,Fig 7 (Keisler 2022 / WB2),gpm,1.0 deg resolution; ~402 m2/s2
+Z500,120,5,rmse,70.0,4.0,57.0,Fig 7 (Keisler 2022 / WB2),gpm,1.0 deg resolution; ~686 m2/s2
+T850,24,1,rmse,1.20,0.08,1.05,Fig 7 (Keisler 2022 / WB2),K,1.0 deg resolution
+T850,72,3,rmse,1.95,0.12,1.60,Fig 7 (Keisler 2022 / WB2),K,1.0 deg resolution
+T850,120,5,rmse,2.65,0.15,2.15,Fig 7 (Keisler 2022 / WB2),K,1.0 deg resolution
+Q700,24,1,rmse,0.80,0.06,0.70,Fig 7 (Keisler 2022 / WB2),g/kg,1.0 deg resolution
+Q700,72,3,rmse,1.22,0.08,1.00,Fig 7 (Keisler 2022 / WB2),g/kg,1.0 deg resolution
+Q700,120,5,rmse,1.52,0.10,1.28,Fig 7 (Keisler 2022 / WB2),g/kg,1.0 deg resolution
+Z500,24,1,acc,0.990,0.003,0.993,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+Z500,72,3,acc,0.922,0.010,0.945,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+Z500,120,5,acc,0.775,0.015,0.835,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+T850,24,1,acc,0.960,0.005,0.970,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+T850,72,3,acc,0.875,0.012,0.915,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+T850,120,5,acc,0.715,0.018,0.790,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+Q700,24,1,acc,0.895,0.008,0.920,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+Q700,72,3,acc,0.730,0.015,0.800,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
+Q700,120,5,acc,0.525,0.020,0.610,Fig 7 (Keisler 2022 / WB2),correlation,1.0 deg resolution
